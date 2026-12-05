@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase } from '@/lib/supabase/server';
 import { createRateLimiter, clientIp } from '@/lib/rateLimit';
-import { readCombinedGeoJSON } from '@/lib/data/server/dataFetchers';
-import { geoJSONToLocations } from '@/lib/data/server/locationProcessor';
-import { ToiletLocation } from '@/lib/data/shared/types';
+import { getLocationIndex } from '@/lib/data/server/locationIndex';
 
 //* crowd-sourced remarks api - 1 wiki-style editable remark per location, backed by supabase 'community_remarks' table (see supabase/schema.sql)
 //& GET returns location's remark (or null), POST upserts it, empty POST clears it
@@ -14,18 +12,7 @@ const MAX_REMARK_LENGTH = 280;
 //~ impl lives in src/lib/rateLimit.ts so feedback api shares it
 const isRateLimited = createRateLimiter(5, 60_000);
 
-//& id -> location lookup built once per server instance - used to validate posted ids + stamp canonical name/address/region into supabase rows so dashboard data stays readable
-let locationIndexPromise: Promise<Map<string, ToiletLocation>> | null = null;
-function getLocationIndex(): Promise<Map<string, ToiletLocation>> {
-  if (!locationIndexPromise) {
-    locationIndexPromise = readCombinedGeoJSON().then(geoData => {
-      const index = new Map<string, ToiletLocation>();
-      geoJSONToLocations(geoData).forEach(loc => index.set(loc.id, loc));
-      return index;
-    });
-  }
-  return locationIndexPromise;
-}
+//^ id -> location lookup (getLocationIndex) now lives in src/lib/data/server/locationIndex.ts - shared w /pin/[id] page
 
 export async function GET(request: NextRequest) {
   const locationId = request.nextUrl.searchParams.get('locationId');
@@ -76,7 +63,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: `Remark must be ${MAX_REMARK_LENGTH} characters or less` }, { status: 400 });
   }
 
-  //~ reject ids that don't belong to a real location - keeps junk rows out of table
+  //~ reject ids that don't belong to real location - keeps junk rows out of table
   const location = (await getLocationIndex()).get(locationId);
   if (!location) {
     return NextResponse.json({ error: 'Unknown location' }, { status: 404 });
@@ -87,7 +74,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Remarks service unavailable' }, { status: 503 });
   }
 
-  //~ saving empty remark clears the shared box fr this location
+  //~ saving empty remark clears shared box fr this location
   if (!content) {
     const { error } = await supabase
       .from('community_remarks')
@@ -103,7 +90,7 @@ export async function POST(request: NextRequest) {
   }
 
   //~ upsert: one shared row per location, updated_at set explicitly since defaults only apply on insert
-  //~ name/address/region stamped frm canonical server data, never trusted frm the client
+  //~ name/address/region stamped frm canonical server data, never trusted frm client
   const { data, error } = await supabase
     .from('community_remarks')
     .upsert({
