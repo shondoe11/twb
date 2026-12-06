@@ -53,6 +53,7 @@ describe('POST /api/events validation', () => {
     expect(EVENT_NAMES).toContain('remark_saved');
     expect(EVENT_NAMES).toContain('feedback_sent');
     expect(EVENT_NAMES).toContain('theme_changed');
+    expect(EVENT_NAMES).toContain('pin_shared');
   });
 });
 
