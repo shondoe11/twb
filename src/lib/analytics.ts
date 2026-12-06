@@ -1,24 +1,27 @@
 //* typed ui interaction events - one place fr event names & payload shapes so call sites can't drift
-//& payloads are venue/ui facts only, never user input / contact details
-//& self-hosted: events POST to /api/events -> supabase 'events' table. this file imports by both client wrapper & api route, so must stay free of browser-only / server-only imports
+//^ payloads are venue/ui facts only, never user input / contact details
+//^ self-hosted: events POST to /api/events -> supabase 'events' table. this file imports by both client wrapper & api route, so must stay free of browser-only / server-only imports
 
 export type AnalyticsEvents = {
-  //~ which pins ppl look at & frm where (map tap vs list tap)
-  pin_opened: { source: 'map' | 'list'; name: string; region: string; type: string };
-  //~ the app's core conversion
+  //& which pins ppl look at & frm where (map tap vs list tap)
+  //& src 'link' = arrived via shared /pin/<id> link & pin resolved
+  pin_opened: { source: 'map' | 'list' | 'link'; name: string; region: string; type: string };
+  //& pin link shared frm popup - native = os share sheet (touch devices), copy = clipboard
+  pin_shared: { name: string; region: string; method: 'native' | 'copy' };
+  //& app's core conversion
   directions_clicked: { name: string; region: string };
-  //~ filterbar selects/checkboxes + listview gender chips
+  //& filterbar selects/checkboxes + listview gender chips
   filter_changed: { field: 'region' | 'type' | 'wheelchairAccess' | 'babyChanging' | 'unisex' | 'gender'; value: string };
-  //~ community remark saved or cleared
+  //& community remark saved / cleared
   remark_saved: { action: 'save' | 'clear' };
-  //~ feedback form submitted - category only, never msg
+  //& feedback form submitted - category only, never msg
   feedback_sent: { category: string };
   theme_changed: { to: 'light' | 'dark' | 'oled' };
-  //~ where ppl browse on map - centre rounded to 3dp (~100m) + zoom, user-initiated moves only, debounced
+  //& where ppl browse on map - centre rounded to 3dp (~100m) + zoom, user-initiated moves only, debounced
   map_moved: { lat: number; lng: number; zoom: number };
-  //~ list search that matched nothing - the only user-typed value we keep, lowercased & truncated. tells us which venues missing
+  //& list search that matched nothing - only user-typed value we keep, lowercased & truncated. tells us which venues missing
   search_unmatched: { term: string };
-  //~ 'find me' button used - once per map mount
+  //& 'find me' button used - once per map mount
   geolocate_used: Record<string, never>;
 };
 
@@ -33,7 +36,12 @@ export const EVENT_NAMES = [
   'map_moved',
   'search_unmatched',
   'geolocate_used',
+  'pin_shared',
 ] as const satisfies readonly (keyof AnalyticsEvents)[];
+
+//& satisfies above only proves every listed name is real event - this proves the reverse (no event missing frm list): tsc fails here if one is
+type AssertNever<T extends never> = T;
+export type EventNamesComplete = AssertNever<Exclude<keyof AnalyticsEvents, (typeof EVENT_NAMES)[number]>>;
 
 //& per-tab session id: random, lives in sessionStorage so it dies w tab & never follows anyone across visits
 const SESSION_KEY = 'twb_sid';
