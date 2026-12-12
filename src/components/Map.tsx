@@ -6,6 +6,7 @@ import type { MapLayerMouseEvent, GeoJSONSource } from 'maplibre-gl';
 import { ToiletLocation } from '@/lib/data/shared/types';
 import { useIsDark } from './ThemeToggle';
 import CommunityRemarks from './CommunityRemarks';
+import SharePinButton from './SharePinButton';
 import { trackEvent } from '@/lib/analytics';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
@@ -49,7 +50,7 @@ const clusterCountLayer: LayerProps = {
   },
 };
 
-//& invisible hit target under each pin - 7px dots were too fiddly on mobile, this widens tap area (~40px) without changing visual
+//& invisible hit target under each pin - 7px dots were too fiddly on mobile, this widens tap area (~40px) w/o changing visual
 const unclusteredPointHitLayer: LayerProps = {
   id: 'unclustered-point-hit',
   type: 'circle',
@@ -86,7 +87,7 @@ interface SafeGeolocateProps {
   onError?: (err: GeolocationPositionError) => void;
 }
 
-//~ strict-mode-safe geolocate control: react strict mode mounts controls twice (add->remove->re-add) & maplibre's async _finishSetupUI then binds the click->trigger() listener twice - w trackUserLocation, trigger() is a toggle,so every click started tracking & instantly cancelled it. guarding _finishSetupUI ensures a single binding.
+//~ strict-mode-safe geolocate control: react strict mode mounts ctrls twice (add->remove->re-add) & maplibre's async _finishSetupUI then binds click->trigger() listener twice - w trackUserLocation, trigger() is toggle,so every click started tracking & instantly cancelled it. guarding _finishSetupUI ensures single binding.
 const SafeGeolocateControl = ({ position, onGeolocate, onError, ...options }: SafeGeolocateProps) => {
   const handlersRef = useRef({ onGeolocate, onError });
   handlersRef.current = { onGeolocate, onError };
@@ -147,6 +148,9 @@ const Map = ({ locations, selectedLocation, onSelectLocation }: MapProps) => {
   //~ map basemap follows app theme via shared useIsDark hook
   const isDark = useIsDark();
   
+  //& shared-link landing: map mounts w pin alr selected, but mapRef isn't ready fr flyTo on 1st effect - so start camera on pin instead. read once, later selections fly as before
+  const [initialPin] = useState(selectedLocation);
+  
   //~ convert locations into geojson src fr maplibre's native clustering
   const geojson = useMemo(() => ({
     type: 'FeatureCollection' as const,
@@ -158,9 +162,9 @@ const Map = ({ locations, selectedLocation, onSelectLocation }: MapProps) => {
     })),
   }), [locations]);
   
-  //~ close any open popup whn filtered set changes - the location may be gone
+  //~ close any open popup whn filtered set changes - location may be gone only if it IS gone: filterbar re-emits list once on mount, which used to close popup of pin opened frm shared link
   useEffect(() => {
-    setPopupLocation(null);
+    setPopupLocation(prev => (prev && locations.some(loc => loc.id === prev.id) ? prev : null));
   }, [locations]);
   
   //& click handler: expand clusters, open popups fr single points
@@ -175,7 +179,7 @@ const Map = ({ locations, selectedLocation, onSelectLocation }: MapProps) => {
       if (!source || clusterId === undefined) return;
       
       const zoom = await source.getClusterExpansionZoom(clusterId);
-      //~ e.lngLat = clicked spot on the cluster circle, close enough to its center
+      //~ e.lngLat = clicked spot on cluster circle, close enough to its center
       mapRef.current?.easeTo({ center: e.lngLat, zoom, duration: 500 });
     } else if (feature.layer?.id === 'unclustered-point' || feature.layer?.id === 'unclustered-point-hit') {
       const location = locations[feature.properties?.idx];
@@ -187,7 +191,7 @@ const Map = ({ locations, selectedLocation, onSelectLocation }: MapProps) => {
     }
   }, [locations, onSelectLocation]);
   
-  //& center map & open popup whn a location is picked frm list view
+  //& center map & open popup whn location is picked frm list view
   useEffect(() => {
     if (!selectedLocation) return;
     
@@ -199,7 +203,7 @@ const Map = ({ locations, selectedLocation, onSelectLocation }: MapProps) => {
     setPopupLocation(selectedLocation);
   }, [selectedLocation]);
   
-  //& sheets remarks fr popup - merged m+f rows join their remarks w \n, split so each shows as its own bullet. shared by sheets & maps remarks - both are \n-joined by the processor
+  //& sheets remarks fr popup - merged m+f rows join their remarks w \n, split so each shows as own bullet. shared by sheets & maps remarks - both are \n-joined by processor
   const splitRemarkLines = useCallback((remarks?: string): string[] => {
     if (!remarks) return [];
     return remarks
@@ -224,7 +228,7 @@ const Map = ({ locations, selectedLocation, onSelectLocation }: MapProps) => {
         </div>
         
         <div className="flex flex-wrap gap-1 mb-2">
-          {/* render every tag in types - venues merged frm both male & female tabs carry 2, `type` only holds the 1st */}
+          {/* render every tag in types - venues merged frm both male & female tabs carry 2, `type` only holds 1st */}
           {(location.types?.length ? location.types : location.type ? [location.type] : []).map(tag => (
             <span key={tag} className="text-xs bg-gray-200 dark:bg-gray-600 px-2 py-0.5 rounded-full">
               {tag}
@@ -247,7 +251,7 @@ const Map = ({ locations, selectedLocation, onSelectLocation }: MapProps) => {
           )}
         </div>
         
-        {/*~ always rendered - community remarks input must be available on every pin */}
+        {/* always rendered - community remarks input must be avail on every pin */}
         <div style={{ margin: '4px 0 0 0', padding: 0, lineHeight: '1.2' }}>
             {/* Sheets source comments */}
             {sheetsRemarks.length > 0 && (
@@ -265,7 +269,7 @@ const Map = ({ locations, selectedLocation, onSelectLocation }: MapProps) => {
               </div>
             )}
             
-            {/* google my maps pin description - processor alr strips template noise & drops it whn identical to sheets */}
+            {/* google my maps pin desc - processor alr strips template noise & drops it whn identical to sheets */}
             {mapsRemarks.length > 0 && (
               <div className="mt-1">
                 <p className="text-xs mb-0.5" style={{ margin: '2px 0 0 0', padding: 0 }}>
@@ -285,7 +289,7 @@ const Map = ({ locations, selectedLocation, onSelectLocation }: MapProps) => {
             <CommunityRemarks locationId={location.id} />
         </div>
         
-        <div className="mt-2 pt-2 border-t border-gray-200 dark:border-gray-600">
+        <div className="mt-2 pt-2 border-t border-gray-200 dark:border-gray-600 flex items-center justify-between">
           <a 
             href={`https://www.google.com/maps/dir/?api=1&destination=${location.lat},${location.lng}`}
             target="_blank"
@@ -295,17 +299,21 @@ const Map = ({ locations, selectedLocation, onSelectLocation }: MapProps) => {
           >
             <span>📍 Get Directions</span>
           </a>
+          {/* keyed so 'link copied' state never carries over to next pin's popup */}
+          <SharePinButton key={location.id} location={location} />
         </div>
       </div>
     );
   }, [splitRemarkLines]);
   
   return (
-    //~ min-h keeps the webgl canvas visible on mobile where the grid row has no fixed height
+    //~ min-h keeps webgl canvas visible on mobile where grid row has no fixed height
     <div className="h-full w-full min-h-[50vh] relative rounded-lg overflow-hidden">
       <MapGL
         ref={mapRef}
-        initialViewState={{ longitude: 103.8198, latitude: 1.3521, zoom: 11 }} //~ SG centered
+        initialViewState={initialPin
+          ? { longitude: initialPin.lng, latitude: initialPin.lat, zoom: 17 }
+          : { longitude: 103.8198, latitude: 1.3521, zoom: 11 }} //~ SG centered
         mapStyle={isDark ? DARK_STYLE : LIGHT_STYLE}
         style={{ width: '100%', height: '100%' }}
         interactiveLayerIds={['clusters', 'unclustered-point', 'unclustered-point-hit']}
@@ -327,7 +335,7 @@ const Map = ({ locations, selectedLocation, onSelectLocation }: MapProps) => {
           onGeolocate={handleGeolocate}
           onError={(err) => {
             console.error('Geolocation error:', err.code, err.message);
-            //~ map the geolocationpositionerror codes to actionable messages
+            //~ map geolocationpositionerror codes to actionable messages
             const messages: Record<number, string> = {
               1: 'Location access denied - allow location for this site in your browser settings',
               2: 'Location unavailable - enable Location Services for your browser in System Settings > Privacy & Security',
