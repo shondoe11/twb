@@ -1,10 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  //~ api route reads combined.geojson frm disk at runtime - w/o this the file is nt traced into the serverless bundle on vercel & the api silently returns an empty collection
+  //~ api route reads combined.geojson frm disk at runtime - w/o this the file is nt traced into serverless bundle on vercel & api silently returns empty collection
   outputFileTracingIncludes: {
     '/api/locations': ['./data/combined.geojson'],
     '/api/remarks': ['./data/combined.geojson'],
+    //~ pin pages fr unknown / stale ids render on demand & look id up in same file
+    '/pin/[id]': ['./data/combined.geojson'],
   },
   //~ baseline security headers - csp intentionally omitted fr now since maplibre needs blob: workers & careful tile-host allowlisting
   async headers() {
