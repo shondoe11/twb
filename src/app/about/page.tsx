@@ -3,6 +3,7 @@ import TwbIcon from '@/components/TwbIcon';
 import ThemeToggle from '@/components/ThemeToggle';
 import FeedbackLink from '@/components/FeedbackLink';
 import type { Metadata } from 'next';
+import { OG_IMAGE } from '@/lib/seo';
 
 //& title goes through root "%s | TWB" template; canonical keeps /about indexed as its own page
 export const metadata: Metadata = {
@@ -14,6 +15,8 @@ export const metadata: Metadata = {
     description: 'About TWB - a community-driven map of public toilets with bidets in Singapore.',
     url: '/about',
     type: 'website',
+    //~ this openGraph obj replaces root one, which dropped prev img - links to /about showed no picture in chat apps
+    images: [OG_IMAGE],
   },
 };
 
