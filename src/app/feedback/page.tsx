@@ -3,6 +3,7 @@ import TwbIcon from '@/components/TwbIcon';
 import ThemeToggle from '@/components/ThemeToggle';
 import FeedbackForm from '@/components/FeedbackForm';
 import type { Metadata } from 'next';
+import { OG_IMAGE } from '@/lib/seo';
 
 //& title goes thru root "%s | TWB" template; canonical keeps /feedback indexed as its own page
 export const metadata: Metadata = {
@@ -14,6 +15,8 @@ export const metadata: Metadata = {
     description: 'Report a bug, suggest a feature or flag wrong toilet data on TWB - Toilets with Bidets (SG).',
     url: '/feedback',
     type: 'website',
+    //~ this openGraph obj replaces root one, which dropped prev img - links to /feedback showed no picture in chat apps
+    images: [OG_IMAGE],
   },
 };
 
