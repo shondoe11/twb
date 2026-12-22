@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ToiletLocation } from '@/lib/data/shared/types';
 import { pinPath, pinShareText } from '@/lib/pin';
 import { trackEvent } from '@/lib/analytics';
+import { ShareIcon, CheckIcon } from './icons';
 
 //* share button shown in every pin popup - builds /pin/<id> link fr this.toilet
 //^ touch devices get os share sheet (whatsapp, telegram, airdrop...), everything else copies link & confirms inline
@@ -46,10 +47,12 @@ const SharePinButton = ({ location }: { location: ToiletLocation }) => {
       type="button"
       onClick={handleShare}
       title="Share a link to this toilet"
-      className="text-xs text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
+      //~ cursor-pointer = the hand: tailwind v4 resets buttons to arrow cursor, so w/o it only directions link (an <a>) got hand
+      className="inline-flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 cursor-pointer"
     >
+      {copied ? <CheckIcon /> : <ShareIcon />}
       {/* polite live region so screen readers announce copy confirmation */}
-      <span aria-live="polite">{copied ? '✓ Link copied' : '🔗 Share'}</span>
+      <span aria-live="polite">{copied ? 'Link copied' : 'Share'}</span>
     </button>
   );
 };
