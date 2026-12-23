@@ -7,12 +7,15 @@ import { ToiletLocation } from '@/lib/data/shared/types';
 import { useIsDark } from './ThemeToggle';
 import CommunityRemarks from './CommunityRemarks';
 import SharePinButton from './SharePinButton';
+import { DirectionsIcon } from './icons';
 import { trackEvent } from '@/lib/analytics';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 interface MapProps {
   locations: ToiletLocation[];
   selectedLocation: ToiletLocation | null;
+  //~ bumped by parent on every pick - lets 1 repeat pick of same location re-open its popup & fly back
+  selectionSeq?: number;
   onSelectLocation?: (location: ToiletLocation) => void;
 }
 
@@ -111,7 +114,7 @@ const SafeGeolocateControl = ({ position, onGeolocate, onError, ...options }: Sa
   return null;
 };
 
-const Map = ({ locations, selectedLocation, onSelectLocation }: MapProps) => {
+const Map = ({ locations, selectedLocation, selectionSeq, onSelectLocation }: MapProps) => {
   const mapRef = useRef<MapRef>(null);
   
   //~ which location's popup isOpen
@@ -201,7 +204,8 @@ const Map = ({ locations, selectedLocation, onSelectLocation }: MapProps) => {
       duration: 1200,
     });
     setPopupLocation(selectedLocation);
-  }, [selectedLocation]);
+  //~ selectionSeq is trigger only: picking same location 2x leaves selectedLocation unchanged, so w/o it closed popup could nt be re-opened frm list
+  }, [selectedLocation, selectionSeq]);
   
   //& sheets remarks fr popup - merged m+f rows join their remarks w \n, split so each shows as own bullet. shared by sheets & maps remarks - both are \n-joined by processor
   const splitRemarkLines = useCallback((remarks?: string): string[] => {
@@ -295,9 +299,10 @@ const Map = ({ locations, selectedLocation, onSelectLocation }: MapProps) => {
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => trackEvent('directions_clicked', { name: location.name, region: location.region ?? 'Unknown' })}
-            className="text-xs text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 flex items-center"
+            className="text-xs text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 flex items-center gap-1"
           >
-            <span>📍 Get Directions</span>
+            <DirectionsIcon />
+            <span>Get Directions</span>
           </a>
           {/* keyed so 'link copied' state never carries over to next pin's popup */}
           <SharePinButton key={location.id} location={location} />
