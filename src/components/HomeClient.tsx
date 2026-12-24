@@ -36,6 +36,8 @@ export default function HomeClient({ initialPinId }: { initialPinId?: string }) 
   const [allLocations, setAllLocations] = useState<ToiletLocation[]>([]);
   const [filteredLocations, setFilteredLocations] = useState<ToiletLocation[]>([]);
   const [selectedLocation, setSelectedLocation] = useState<ToiletLocation | null>(null);
+  //~ counts picks - re-picking location that is alr selected doesn't change selectedLocation, so map had nothing to react to (closed popup stayed closed)
+  const [selectionSeq, setSelectionSeq] = useState(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   //~ shared link pointed at pin that no longer exists (venue renamed / removed upstream changes its id)
   const [pinMissing, setPinMissing] = useState<boolean>(false);
@@ -73,6 +75,7 @@ export default function HomeClient({ initialPinId }: { initialPinId?: string }) 
   //& handler fr location selection
   const handleLocationSelect = (location: ToiletLocation) => {
     setSelectedLocation(location);
+    setSelectionSeq(seq => seq + 1);
     //~ add functionality to center map on this location
   };
   
@@ -154,6 +157,7 @@ export default function HomeClient({ initialPinId }: { initialPinId?: string }) 
               <Map 
                 locations={filteredLocations} 
                 selectedLocation={selectedLocation} 
+                selectionSeq={selectionSeq}
                 onSelectLocation={handleLocationSelect}
               />
             </div>
