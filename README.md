@@ -27,6 +27,7 @@ TWB is a mobile-first web app that maps every recorded bidet-equipped toilet acr
 * **Live Location**: Geolocate control that flies to and tracks the visitor's position (browser permission required).
 * **Filterable List View**: Search by name/address/region; filter by region, facility type (Male / Female / Hotel), gender tab, and derived amenities (wheelchair access, baby changing, unisex, bidet in all cubicles).
 * **Community Remarks**: One wiki-style editable remark (max 280 chars) per location, shared by all visitors.
+* **Shareable Pins**: Every popup has a Share button that produces `/pin/<id>` link (native share sheet on touch devices, copy-to-clipboard elsewhere). Opening the link lands on the map centred on that toilet with its popup open, and chat apps preview venue name and address.
 * **Themes**: Light / Dark / OLED-black toggle, persisted per visitor, following system preference by default; the basemap follows the theme.
 * **Mobile-First**: Responsive layouts for phones, tablets, and desktops using Tailwind CSS.
 * **SEO & Sharing**: Generated OG image, JSON-LD, sitemap, robots, and web manifest.
@@ -113,15 +114,18 @@ TWB is a mobile-first web app that maps every recorded bidet-equipped toilet acr
 │   │   ├── api/events/        # POST ui interaction event
 │   │   ├── about/             
 │   │   ├── feedback/          # form
+│   │   ├── pin/[id]/          # shareable pin link
 │   │   └── ...                # layout, page, manifest, sitemap, robots, og image
-│   ├── components/            # Map, ListView, FilterBar, CommunityRemarks, FeedbackForm, FeedbackLink, ThemeToggle, TwbIcon
+│   ├── components/            # HomeClient (map app shell), Map, ListView, FilterBar, CommunityRemarks, SharePinButton, icons (popup action icons), FeedbackForm, FeedbackLink, ThemeToggle, TwbIcon
 │   └── lib/
 │       ├── data/client/       # fetchLocations, filterLocations
-│       ├── data/server/       # readCombinedGeoJSON, geoJSONToLocations
+│       ├── data/server/       # readCombinedGeoJSON, geoJSONToLocations, id -> location index
 │       ├── data/shared/       # ToiletLocation & GeoJSON types
 │       ├── supabase/          # server-side supabase client
 │       ├── rateLimit.ts       # per-ip write limiter shared by write apis
 │       ├── feedback.ts        # feedback categories & limits shared by form + api
+│       ├── pin.ts             # pin link path + preview / share text, shared by share button + /pin/[id]
+│       ├── seo.ts             # shared link-preview image fr pages that set their own openGraph
 │       ├── analytics.ts       # typed event defs + trackEvent() beacon, shared by ui + api
 │       └── analyticsServer.ts # visitor hash, device bucket, geo headers fr /api/events
 ├── supabase/schema.sql        # community_remarks, feedback & events tables + RLS policies
@@ -160,7 +164,7 @@ At request time, `/api/locations` reads `combined.geojson` and `geoJSONToLocatio
 UI interactions are recorded in our own `public.events` table.
 
 * `trackEvent(name, props)` in `src/lib/analytics.ts` is the only entry point. Event names and prop shapes are a TypeScript map, so a typo or a wrong prop is a compile error. It fires via `navigator.sendBeacon` (survives navigation / new-tab links) and is a no-op that logs to the console in development.
-* Events: `pin_opened` (`source` map/list, `name`, `region`, `type`), `directions_clicked` (`name`, `region`), `filter_changed` (`field`, `value`), `remark_saved` (`action`), `feedback_sent` (`category`), `theme_changed` (`to`), `map_moved`, `search_unmatched`, `geolocate_used`.
+* Events: `pin_opened` (`source` map/list/link, `name`, `region`, `type`), `pin_shared` (`name`, `region`, `method` native/copy), `directions_clicked` (`name`, `region`), `filter_changed` (`field`, `value`), `remark_saved` (`action`), `feedback_sent` (`category`), `theme_changed` (`to`), `map_moved`, `search_unmatched`, `geolocate_used`.
 * **Identity layer - no reversible identifiers, no IPs stored.** Each row also carries: `session_id`, `visitor`, `country`/`city` (from Vercel's `x-vercel-ip-*` headers), `device` (`mobile`/`tablet`/`desktop` bucket).
 * `/api/events` (POST only) whitelists the event name, requires props to be flat object of ≤8 short primitives (rejects nested/oversized payloads outright), accepts only UUID-shaped session ids, stores the page path, and rate-limits to 60 events/minute/IP. RLS is insert-only for the anon key.
 * Query in Supabase → SQL Editor, e.g.
@@ -214,6 +218,16 @@ UI interactions are recorded in our own `public.events` table.
 
   -- device & town mix
   select device, city, count(*) from public.events group by 1, 2 order by 3 desc;
+
+  -- pin sharing: links shared (by method) vs shared links actually opened
+  select count(*) filter (where name = 'pin_shared' and props->>'method' = 'native') as shared_native,
+         count(*) filter (where name = 'pin_shared' and props->>'method' = 'copy') as shared_copy,
+         count(*) filter (where name = 'pin_opened' and props->>'source' = 'link') as links_opened
+  from public.events;
+
+  -- most shared toilets
+  select props->>'name' as toilet, count(*) from public.events
+  where name = 'pin_shared' group by 1 order by 2 desc limit 20;
   ```
 
 ## Automation & CI
